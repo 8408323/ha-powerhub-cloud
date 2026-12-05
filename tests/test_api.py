@@ -1485,6 +1485,16 @@ class TestGetRetriesTransientErrors:
                 assert await client._get_json("/x") == {"ok": True}
             sleep.assert_awaited_once()
 
+    async def test_power_bytes_get_retries_once_after_timeout(self):
+        async with aiohttp.ClientSession() as session:
+            client = PowerApiClient(session, FAKE_TOKEN)
+            url = f"{POWER_BASE_URL}/telemetry"
+            with aioresponses() as m, patch("asyncio.sleep") as sleep:
+                m.get(url, exception=TimeoutError())
+                m.get(url, body=b"\x01\x02")
+                assert await client._get_bytes("/telemetry") == b"\x01\x02"
+            sleep.assert_awaited_once()
+
     async def test_second_failure_propagates(self):
         async with aiohttp.ClientSession() as session:
             client = PowerHubApiClient(session, FAKE_TOKEN)

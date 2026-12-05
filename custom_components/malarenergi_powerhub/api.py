@@ -869,16 +869,20 @@ class PowerApiClient:
 
     async def _get_bytes(self, path: str, params: list[tuple] | None = None) -> bytes:
         url = f"{POWER_BASE_URL}{path}"
-        async with self._session.get(
-            url,
-            headers=self._headers,
-            params=params,
-            timeout=aiohttp.ClientTimeout(total=15),
-        ) as resp:
-            if resp.status == 401:
-                raise AuthError("Token expired or invalid")
-            resp.raise_for_status()
-            return await resp.read()
+
+        async def _once() -> bytes:
+            async with self._session.get(
+                url,
+                headers=self._headers,
+                params=params,
+                timeout=aiohttp.ClientTimeout(total=15),
+            ) as resp:
+                if resp.status == 401:
+                    raise AuthError("Token expired or invalid")
+                resp.raise_for_status()
+                return await resp.read()
+
+        return await _retry_transient(_once)
 
     async def get_device(self, facility_id: str | None = None) -> PowerHubDevice:
         """Get PowerHub device info (deviceId, model, facilityId, macAddress).
