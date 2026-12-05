@@ -176,3 +176,36 @@ class TestNotificationsCoordinatorDataPaths:
             await coord._async_update_data()
 
         assert coord._reauth_pending is False
+
+
+class TestErrorMessagesAreInformative:
+    async def test_timeout_message_is_not_empty(self) -> None:
+        """str(TimeoutError()) is empty; the UpdateFailed text must still say what happened."""
+        coord = _make_coord()
+        client = MagicMock()
+        client.get_notifications = AsyncMock(side_effect=TimeoutError())
+
+        with (
+            patch("custom_components.malarenergi_powerhub.notifications_coordinator.async_get_clientsession"),
+            patch(
+                "custom_components.malarenergi_powerhub.notifications_coordinator.PowerHubApiClient",
+                return_value=client,
+            ),
+        ):
+            with pytest.raises(UpdateFailed, match=r"Notifications API error: TimeoutError: request timed out"):
+                await coord._async_update_data()
+
+    async def test_client_response_error_message_has_status(self) -> None:
+        coord = _make_coord()
+        client = MagicMock()
+        client.get_notifications = AsyncMock(side_effect=_make_client_response_error(503))
+
+        with (
+            patch("custom_components.malarenergi_powerhub.notifications_coordinator.async_get_clientsession"),
+            patch(
+                "custom_components.malarenergi_powerhub.notifications_coordinator.PowerHubApiClient",
+                return_value=client,
+            ),
+        ):
+            with pytest.raises(UpdateFailed, match=r"Notifications API error: HTTP 503"):
+                await coord._async_update_data()

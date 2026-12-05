@@ -142,6 +142,8 @@ def _describe_error(err: Exception) -> str:
     if isinstance(err, ClientResponseError):
         return f"HTTP {err.status} ({err.message})"
     detail = str(err)
+    if not detail and isinstance(err, TimeoutError):
+        detail = "request timed out"  # str(TimeoutError()) is empty
     return f"{type(err).__name__}: {detail}" if detail else type(err).__name__
 
 
@@ -343,7 +345,7 @@ class PowerHubCoordinator(DataUpdateCoordinator[PowerHubData]):
                 self._reauth_pending = True
             raise UpdateFailed("Token expired, re-authentication required")
         except Exception as err:
-            raise UpdateFailed(f"API error: {err}") from err
+            raise UpdateFailed(f"API error: {_describe_error(err)}") from err
 
         # The Flow meter endpoints only fill in once the utility has the day's
         # readings (often days later, sometimes never), so fall back to the hub's

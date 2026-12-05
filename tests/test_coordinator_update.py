@@ -781,3 +781,17 @@ async def test_async_update_notification_settings_raises_when_no_settings() -> N
 
     with pytest.raises(RuntimeError):
         await coord.async_update_notification_settings(notify_phase_load=True)
+
+
+@pytest.mark.asyncio
+async def test_timeout_error_message_is_not_empty() -> None:
+    """str(TimeoutError()) is empty; the UpdateFailed text must name the exception."""
+    coord = _make_coordinator()
+    api = _make_api_client_mock()
+    power = _make_power_client_mock()
+    power.get_notification_settings = AsyncMock(side_effect=TimeoutError())
+    coord._make_client = MagicMock(return_value=api)
+    coord._make_power_client = MagicMock(return_value=power)
+
+    with pytest.raises(UpdateFailed, match=r"API error: TimeoutError: request timed out"):
+        await coord._async_update_data()
