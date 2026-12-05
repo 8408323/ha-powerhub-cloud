@@ -1458,3 +1458,50 @@ class TestBankIdPollExhaustion:
                 async for status, qr, token in bankid_poll(session, txid):
                     results.append((status, qr, token))
         assert results == [("failed", None, None)]
+
+
+# ---------------------------------------------------------------------------
+# Transient-error retry for GET requests
+# ---------------------------------------------------------------------------
+
+
+class TestGetRetriesTransientErrors:
+    async def test_flow_get_retries_once_after_timeout(self):
+        async with aiohttp.ClientSession() as session:
+            client = PowerHubApiClient(session, FAKE_TOKEN)
+            with aioresponses() as m, patch("asyncio.sleep") as sleep:
+                m.get(f"{BASE_URL}/account/facility", exception=TimeoutError())
+                m.get(f"{BASE_URL}/account/facility", payload=[])
+                assert await client.get_facilities() == []
+            sleep.assert_awaited_once()
+
+    async def test_power_get_retries_once_after_connection_error(self):
+        async with aiohttp.ClientSession() as session:
+            client = PowerApiClient(session, FAKE_TOKEN)
+            url = f"{POWER_BASE_URL}/x"
+            with aioresponses() as m, patch("asyncio.sleep") as sleep:
+                m.get(url, exception=aiohttp.ClientConnectionError("dns"))
+                m.get(url, payload={"ok": True})
+                assert await client._get_json("/x") == {"ok": True}
+            sleep.assert_awaited_once()
+
+    async def test_second_failure_propagates(self):
+        async with aiohttp.ClientSession() as session:
+            client = PowerHubApiClient(session, FAKE_TOKEN)
+            with aioresponses() as m, patch("asyncio.sleep"):
+                m.get(f"{BASE_URL}/account/facility", exception=TimeoutError())
+                m.get(f"{BASE_URL}/account/facility", exception=TimeoutError())
+                with pytest.raises(TimeoutError):
+                    await client.get_facilities()
+
+    async def test_http_error_and_auth_error_are_not_retried(self):
+        async with aiohttp.ClientSession() as session:
+            client = PowerHubApiClient(session, FAKE_TOKEN)
+            with aioresponses() as m, patch("asyncio.sleep") as sleep:
+                m.get(f"{BASE_URL}/account/facility", status=500)
+                with pytest.raises(aiohttp.ClientResponseError):
+                    await client.get_facilities()
+                m.get(f"{BASE_URL}/account/facility", status=401)
+                with pytest.raises(AuthError):
+                    await client.get_facilities()
+            sleep.assert_not_called()

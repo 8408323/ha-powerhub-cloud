@@ -20,11 +20,13 @@ import logging
 import struct
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Any, AsyncGenerator, Iterator
+from typing import Any, AsyncGenerator, Awaitable, Callable, Iterator, TypeVar
 
 import aiohttp
 
 _LOGGER = logging.getLogger(__name__)
+
+_T = TypeVar("_T")
 
 
 def flow_url(provider: str) -> str:
@@ -35,6 +37,24 @@ def flow_url(provider: str) -> str:
 BASE_URL = flow_url("malarenergi")
 POLL_INTERVAL = 1  # seconds between bankid/check polls
 POLL_TIMEOUT = 180  # seconds before giving up
+
+
+RETRY_DELAY = 1  # seconds before the single retry of a read that hit a transient network error
+
+
+async def _retry_transient(call: Callable[[], Awaitable[_T]]) -> _T:
+    """Run an idempotent read; retry it once after a timeout or connection error.
+
+    Short network blips (a request timing out, a dropped connection) are common
+    on the 60 s poll; one quick retry avoids failing the whole refresh for them.
+    HTTP error responses and AuthError are not retried.
+    """
+    try:
+        return await call()
+    except (TimeoutError, aiohttp.ClientConnectionError) as err:
+        _LOGGER.debug("Transient %s on GET, retrying once", type(err).__name__)
+        await asyncio.sleep(RETRY_DELAY)
+        return await call()
 
 
 class AuthError(Exception):
@@ -191,16 +211,20 @@ class PowerHubApiClient:
 
     async def _get(self, path: str, **params) -> Any:
         url = f"{self._base}{path}"
-        async with self._session.get(
-            url,
-            headers=self._headers,
-            params=params or None,
-            timeout=aiohttp.ClientTimeout(total=15),
-        ) as resp:
-            if resp.status == 401:
-                raise AuthError("Token expired or invalid")
-            resp.raise_for_status()
-            return await resp.json(content_type=None)
+
+        async def _once() -> Any:
+            async with self._session.get(
+                url,
+                headers=self._headers,
+                params=params or None,
+                timeout=aiohttp.ClientTimeout(total=15),
+            ) as resp:
+                if resp.status == 401:
+                    raise AuthError("Token expired or invalid")
+                resp.raise_for_status()
+                return await resp.json(content_type=None)
+
+        return await _retry_transient(_once)
 
     async def _post(self, path: str, body: dict) -> Any:
         url = f"{self._base}{path}"
@@ -828,16 +852,20 @@ class PowerApiClient:
 
     async def _get_json(self, path: str, **params) -> Any:
         url = f"{POWER_BASE_URL}{path}"
-        async with self._session.get(
-            url,
-            headers=self._headers,
-            params=params or None,
-            timeout=aiohttp.ClientTimeout(total=15),
-        ) as resp:
-            if resp.status == 401:
-                raise AuthError("Token expired or invalid")
-            resp.raise_for_status()
-            return await resp.json(content_type=None)
+
+        async def _once() -> Any:
+            async with self._session.get(
+                url,
+                headers=self._headers,
+                params=params or None,
+                timeout=aiohttp.ClientTimeout(total=15),
+            ) as resp:
+                if resp.status == 401:
+                    raise AuthError("Token expired or invalid")
+                resp.raise_for_status()
+                return await resp.json(content_type=None)
+
+        return await _retry_transient(_once)
 
     async def _get_bytes(self, path: str, params: list[tuple] | None = None) -> bytes:
         url = f"{POWER_BASE_URL}{path}"

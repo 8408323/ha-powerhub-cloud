@@ -14,7 +14,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import AuthError, PowerHubApiClient
 from .const import CONF_TOKEN, DOMAIN
-from .coordinator import provider_of
+from .coordinator import _describe_error, provider_of
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -72,9 +72,9 @@ class NotificationsCoordinator(DataUpdateCoordinator[NotificationData]):
                     created_ms=None,
                     all_notifications=[],
                 )
-            raise UpdateFailed(f"Notifications API error: {err}") from err
+            raise UpdateFailed(f"Notifications API error: {_describe_error(err)}") from err
         except Exception as err:
-            raise UpdateFailed(f"Notifications API error: {err}") from err
+            raise UpdateFailed(f"Notifications API error: {_describe_error(err)}") from err
 
         # Poll succeeded — clear the reauth-pending flag so a future token
         # expiry can trigger a fresh reauth flow.
