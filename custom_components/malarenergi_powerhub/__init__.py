@@ -16,7 +16,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import PowerApiClient, PowerHubApiClient
 from .const import CONF_FACILITY_ID, CONF_TOKEN, DOMAIN
-from .coordinator import PowerHubCoordinator, device_info, provider_of
+from .coordinator import PowerHubCoordinator, device_kwargs, provider_of
 from .notifications_coordinator import NotificationsCoordinator
 from .panel import async_remove_panel, async_setup_panel
 
@@ -97,7 +97,7 @@ async def _async_link_hub(hass: HomeAssistant, entry: ConfigEntry) -> None:
             # collision and steal the MAC; leave both devices alone.
             _LOGGER.debug("PowerHub MAC %s already belongs to another device, not linking", mac)
             return
-    dev_reg.async_get_or_create(config_entry_id=entry.entry_id, connections={connection}, **device_info(entry))
+    dev_reg.async_get_or_create(config_entry_id=entry.entry_id, connections={connection}, **device_kwargs(entry))
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
