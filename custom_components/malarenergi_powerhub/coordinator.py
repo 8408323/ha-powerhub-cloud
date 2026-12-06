@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass, field
 from dataclasses import replace as dataclass_replace
 from datetime import datetime, timedelta, timezone
-from typing import Awaitable, TypeVar, overload
+from typing import Any, Awaitable, TypeVar, overload
 
 from aiohttp import ClientError, ClientResponseError
 from homeassistant.config_entries import ConfigEntry
@@ -62,13 +62,21 @@ def device_info(entry: ConfigEntry) -> DeviceInfo:
     async_setup_entry also attaches the hub's MAC to it, the key the core
     Bitvis Power Hub integration uses for the same hub.
     """
+    return DeviceInfo(**device_kwargs(entry))
+
+
+def device_kwargs(entry: ConfigEntry) -> dict[str, Any]:
+    """device_info's fields as plain kwargs for device-registry calls.
+
+    DeviceInfo is a dataclass from HA 2026.12, and unpacking it with ** breaks in 2027.12.
+    """
     provider = provider_of(entry)
-    return DeviceInfo(
-        identifiers={(DOMAIN, entry.entry_id)},
-        name=f"PowerHub {entry.title}",
-        manufacturer=f"Bitvis / {PROVIDERS.get(provider, provider)}",
-        model="PowerHub (ESP32, Kaifa MA304)",
-    )
+    return {
+        "identifiers": {(DOMAIN, entry.entry_id)},
+        "name": f"PowerHub {entry.title}",
+        "manufacturer": f"Bitvis / {PROVIDERS.get(provider, provider)}",
+        "model": "PowerHub (ESP32, Kaifa MA304)",
+    }
 
 
 @dataclass
