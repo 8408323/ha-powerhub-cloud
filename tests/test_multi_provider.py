@@ -193,6 +193,8 @@ async def test_link_always_tags_our_device_when_devices_are_per_entry() -> None:
     with patch("custom_components.malarenergi_powerhub._DEVICE_PER_ENTRY", True):
         dev_reg = await _link(owner=SimpleNamespace(config_entries={"bitvis-entry"}))
     dev_reg.async_get_or_create.assert_called_once()
+    # async_get_device is deprecated on per-entry HA (breaks in 2027.8): never call it there.
+    dev_reg.async_get_device.assert_not_called()
 
 
 async def test_link_is_idempotent_on_our_own_device() -> None:

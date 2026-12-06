@@ -87,13 +87,16 @@ async def _async_link_hub(hass: HomeAssistant, entry: ConfigEntry) -> None:
         return
     connection = (dr.CONNECTION_NETWORK_MAC, dr.format_mac(mac))
     dev_reg = dr.async_get(hass)
-    owner = dev_reg.async_get_device(connections={connection})
-    if not _DEVICE_PER_ENTRY and owner and entry.entry_id not in owner.config_entries:
-        # Older HA shares one device per MAC, and another integration (e.g. a
-        # router's device tracker) already has it. get_or_create would allow the
-        # collision and steal the MAC; leave both devices alone.
-        _LOGGER.debug("PowerHub MAC %s already belongs to another device, not linking", mac)
-        return
+    # Only older HA needs the owner lookup; on newer HA async_get_device is
+    # deprecated (breaks in 2027.8) and a per-entry device can't collide.
+    if not _DEVICE_PER_ENTRY:
+        owner = dev_reg.async_get_device(connections={connection})
+        if owner and entry.entry_id not in owner.config_entries:
+            # Older HA shares one device per MAC, and another integration (e.g. a
+            # router's device tracker) already has it. get_or_create would allow the
+            # collision and steal the MAC; leave both devices alone.
+            _LOGGER.debug("PowerHub MAC %s already belongs to another device, not linking", mac)
+            return
     dev_reg.async_get_or_create(config_entry_id=entry.entry_id, connections={connection}, **device_info(entry))
 
 
